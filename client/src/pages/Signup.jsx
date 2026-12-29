@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../api/axios';
+import { useAuth } from '../context/AuthContext';
+import './Signup.css';
 
 export default function Signup() {
   const [form, setForm] = useState({
@@ -24,18 +26,15 @@ export default function Signup() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     setError('');
     setLoading(true);
 
     try {
       const res = await api.post('/auth/signup', form);
 
-      // Signup no longer logs the user in.
-      // Send them to the email verification page.
-      navigate(
-        `/verify-email?email=${encodeURIComponent(res.data.email)}`
-      );
+navigate('/verify-otp', {
+  state: { email: res.data.email },
+});
     } catch (err) {
       setError(
         err.response?.data?.message || 'Signup failed'
@@ -46,80 +45,121 @@ export default function Signup() {
   };
 
   return (
-    <div style={{ padding: '2rem', maxWidth: 400 }}>
-      <h2>Sign Up</h2>
+    <main className="signup-page">
+      <div className="signup-container">
 
-      <form onSubmit={handleSubmit}>
-        <input
-          name="name"
-          placeholder="Name"
-          value={form.name}
-          onChange={handleChange}
-          required
-          style={{
-            display: 'block',
-            width: '100%',
-            marginBottom: '0.5rem',
-          }}
-        />
+        <div className="signup-intro">
+          <div className="signup-brand-icon">🌿</div>
 
-        <input
-          name="email"
-          type="email"
-          placeholder="Email"
-          value={form.email}
-          onChange={handleChange}
-          required
-          style={{
-            display: 'block',
-            width: '100%',
-            marginBottom: '0.5rem',
-          }}
-        />
+          <h1>Join DirectMart</h1>
 
-        <input
-          name="password"
-          type="password"
-          placeholder="Password"
-          value={form.password}
-          onChange={handleChange}
-          required
-          style={{
-            display: 'block',
-            width: '100%',
-            marginBottom: '0.5rem',
-          }}
-        />
-
-        <select
-          name="role"
-          value={form.role}
-          onChange={handleChange}
-          style={{
-            display: 'block',
-            width: '100%',
-            marginBottom: '0.5rem',
-          }}
-        >
-          <option value="buyer">I am a Buyer</option>
-          <option value="seller">I am a Seller</option>
-        </select>
-
-        {error && (
-          <p style={{ color: 'red' }}>
-            {error}
+          <p>
+            Create your account and connect directly
+            with your local community.
           </p>
-        )}
+        </div>
 
-        <button type="submit" disabled={loading}>
-          {loading ? 'Creating Account...' : 'Sign Up'}
-        </button>
-      </form>
+        <div className="signup-card">
 
-      <p>
-        Already have an account?{' '}
-        <Link to="/login">Login</Link>
-      </p>
-    </div>
+          <div className="signup-card-header">
+            <h2>Create your account</h2>
+            <p>It only takes a minute to get started.</p>
+          </div>
+
+          {error && (
+            <div className="signup-error">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="signup-form">
+
+            <div className="signup-form-group">
+              <label htmlFor="name">Full name</label>
+
+              <input
+                id="name"
+                name="name"
+                type="text"
+                placeholder="Enter your name"
+                value={form.name}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="signup-form-group">
+              <label htmlFor="email">Email address</label>
+
+              <input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="you@example.com"
+                value={form.email}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="signup-form-group">
+              <label htmlFor="password">Password</label>
+
+              <input
+                id="password"
+                name="password"
+                type="password"
+                placeholder="Create a password"
+                value={form.password}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="signup-form-group">
+              <label htmlFor="role">Account type</label>
+
+              <select
+                id="role"
+                name="role"
+                value={form.role}
+                onChange={handleChange}
+              >
+                <option value="buyer">I am a Buyer</option>
+                <option value="seller">I am a Seller</option>
+              </select>
+
+              <p className="role-help">
+                Choose how you plan to use DirectMart.
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              className="signup-submit"
+              disabled={loading}
+            >
+              {loading ? 'Creating account...' : 'Create account'}
+            </button>
+
+          </form>
+
+          <div className="signup-divider">
+            <span>Already have an account?</span>
+          </div>
+
+          <Link to="/login" className="login-link-button">
+            Sign in to DirectMart
+          </Link>
+
+        </div>
+
+        <p className="signup-footer">
+          By joining DirectMart, you can discover products
+          directly from local producers and sellers.
+        </p>
+
+      </div>
+    </main>
   );
 }

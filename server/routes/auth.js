@@ -1,10 +1,11 @@
+
 const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { requireAuth } = require('../middleware/auth');
-const { sendVerificationEmail } = require('../utils/sendEmail');
+const { sendOTP } = require('../config/email');
 
 const router = express.Router();
 
@@ -12,37 +13,19 @@ function generateToken(user) {
   return jwt.sign(
     { id: user._id, role: user.role },
     process.env.JWT_SECRET,
-    {
-      expiresIn: '7d',
-    }
+    { expiresIn: '7d' }
   );
 }
 
-// Generate a 6-digit email verification OTP
-function generateOtp() {
+function generateOTP() {
   return crypto.randomInt(100000, 1000000).toString();
 }
 
-// Create and store a hashed OTP
-async function createEmailOtp(user) {
-  const otp = generateOtp();
-
-  const otpHash = await bcrypt.hash(otp, 10);
-
-  user.emailOtpHash = otpHash;
-  user.emailOtpExpiresAt = new Date(
-    Date.now() + 10 * 60 * 1000
-  );
-
-  await user.save();
-
-  return otp;
+function hashOTP(otp) {
+  return crypto.createHash('sha256').update(otp).digest('hex');
 }
 
-// ======================================================
-// SIGNUP
-// ======================================================
-
+// SIGNUP - Create account and send OTP
 router.post('/signup', async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
@@ -61,61 +44,187 @@ router.post('/signup', async (req, res) => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    const existing = await User.findOne({
-      email: normalizedEmail,
-    });
+    const existing = await User.findOne({ email: normalizedEmail });
 
     if (existing) {
       return res.status(409).json({
-        message: 'Email already registered',
+        message: existing.emailVerified
+          ? 'Email already registered'
+          : 'Email already registered but not verified. Please request a new OTP.',
       });
     }
 
-    const hashed = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const otp = generateOTP();
 
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      password: hashed,
+      password: hashedPassword,
       role,
       emailVerified: false,
+      emailVerificationToken: hashOTP(otp),
+      emailVerificationExpires: new Date(Date.now() + 5 * 60 * 1000),
     });
 
     try {
-      const otp = await createEmailOtp(user);
-
-      await sendVerificationEmail(user.email, otp);
+      await sendOTP(normalizedEmail, otp);
     } catch (emailError) {
-      // If email sending fails, remove the newly created account
-      await User.findByIdAndDelete(user._id);
+      await User.deleteOne({ _id: user._id });
 
-      console.error('Verification email error:', emailError);
+      console.error('OTP email error:', emailError);
 
       return res.status(500).json({
-        message: 'Could not send verification email. Please try again.',
+        message: 'Unable to send OTP email. Please check email configuration.',
       });
     }
 
-    // Do NOT create a login token yet.
-    // User must verify the email first.
     res.status(201).json({
-      message: 'Account created. Verification OTP sent to your email.',
-      email: user.email,
+      message: 'Registration successful. OTP sent to your email.',
+      email: normalizedEmail,
     });
+
   } catch (err) {
     console.error('Signup error:', err);
 
     res.status(500).json({
       message: 'Signup failed',
-      error: err.message,
     });
   }
 });
 
-// ======================================================
-// LOGIN
-// ======================================================
+// VERIFY OTP
+router.post('/verify-otp', async (req, res) => {
+  try {
+    const { email, otp } = req.body;
 
+    if (!email || !otp) {
+      return res.status(400).json({
+        message: 'Email and OTP are required',
+      });
+    }
+
+    if (!/^\d{6}$/.test(String(otp))) {
+      return res.status(400).json({
+        message: 'Please enter a valid 6-digit OTP',
+      });
+    }
+
+    const user = await User.findOne({
+      email: email.trim().toLowerCase(),
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        message: 'User not found. Please register again.',
+      });
+    }
+
+    if (user.emailVerified) {
+      return res.status(400).json({
+        message: 'Email is already verified. Please login.',
+      });
+    }
+
+    if (
+      !user.emailVerificationToken ||
+      !user.emailVerificationExpires ||
+      user.emailVerificationExpires <= new Date()
+    ) {
+      return res.status(400).json({
+        message: 'OTP expired. Please request a new OTP.',
+      });
+    }
+
+    if (hashOTP(String(otp)) !== user.emailVerificationToken) {
+      return res.status(400).json({
+        message: 'Incorrect OTP. Please try again.',
+      });
+    }
+
+    user.emailVerified = true;
+    user.emailVerificationToken = null;
+    user.emailVerificationExpires = null;
+
+    await user.save();
+
+    res.json({
+      message: 'Email verified successfully! You can now login.',
+    });
+
+  } catch (err) {
+    console.error('OTP verification error:', err);
+
+    res.status(500).json({
+      message: 'OTP verification failed',
+    });
+  }
+});
+
+// RESEND OTP
+router.post('/resend-otp', async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        message: 'Email is required',
+      });
+    }
+
+    const user = await User.findOne({
+      email: email.trim().toLowerCase(),
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        message: 'No account found with this email',
+      });
+    }
+
+    if (user.emailVerified) {
+      return res.status(400).json({
+        message: 'Email is already verified. Please login.',
+      });
+    }
+
+    const otp = generateOTP();
+
+    user.emailVerificationToken = hashOTP(otp);
+    user.emailVerificationExpires = new Date(
+      Date.now() + 5 * 60 * 1000
+    );
+
+    await user.save();
+
+    try {
+      await sendOTP(user.email, otp);
+    } catch (emailError) {
+      console.error('Resend email error:', emailError);
+
+      user.emailVerificationToken = null;
+      user.emailVerificationExpires = null;
+      await user.save();
+
+      return res.status(500).json({
+        message: 'Unable to resend OTP. Please try again.',
+      });
+    }
+
+    res.json({
+      message: 'A new OTP has been sent to your email.',
+    });
+
+  } catch (err) {
+    console.error('Resend OTP error:', err);
+
+    res.status(500).json({
+      message: 'Failed to resend OTP',
+    });
+  }
+});
+
+// LOGIN
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -138,12 +247,9 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    // Require email verification before login
-    if (!user.emailVerified) {
+    if (!user.emailVerified && user.role !== 'admin') {
       return res.status(403).json({
-        message: 'Please verify your email before logging in',
-        emailVerified: false,
-        email: user.email,
+        message: 'Please verify your email before logging in.',
       });
     }
 
@@ -154,162 +260,20 @@ router.post('/login', async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
-        email: user.email,
         role: user.role,
-        address: user.address,
-        approved: user.approved,
-        emailVerified: user.emailVerified,
       },
     });
+
   } catch (err) {
     console.error('Login error:', err);
 
     res.status(500).json({
       message: 'Login failed',
-      error: err.message,
     });
   }
 });
 
-// ======================================================
-// VERIFY EMAIL OTP
-// ======================================================
-
-router.post('/verify-email', async (req, res) => {
-  try {
-    const { email, otp } = req.body;
-
-    if (!email || !otp) {
-      return res.status(400).json({
-        message: 'Email and OTP are required',
-      });
-    }
-
-    const user = await User.findOne({
-      email: email.trim().toLowerCase(),
-    });
-
-    if (!user) {
-      return res.status(404).json({
-        message: 'Account not found',
-      });
-    }
-
-    if (user.emailVerified) {
-      return res.status(400).json({
-        message: 'Email is already verified',
-      });
-    }
-
-    if (!user.emailOtpHash || !user.emailOtpExpiresAt) {
-      return res.status(400).json({
-        message:
-          'No verification OTP found. Please request a new OTP.',
-      });
-    }
-
-    if (user.emailOtpExpiresAt < new Date()) {
-      return res.status(400).json({
-        message: 'OTP has expired. Please request a new OTP.',
-      });
-    }
-
-    const otpMatches = await bcrypt.compare(
-      otp.trim(),
-      user.emailOtpHash
-    );
-
-    if (!otpMatches) {
-      return res.status(400).json({
-        message: 'Invalid OTP',
-      });
-    }
-
-    // Mark email as verified
-    user.emailVerified = true;
-
-    // Remove OTP after successful verification
-    user.emailOtpHash = null;
-    user.emailOtpExpiresAt = null;
-
-    await user.save();
-
-    const token = generateToken(user);
-
-    res.json({
-      message: 'Email verified successfully',
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        address: user.address,
-        approved: user.approved,
-        emailVerified: user.emailVerified,
-      },
-    });
-  } catch (err) {
-    console.error('Email verification error:', err);
-
-    res.status(500).json({
-      message: 'Email verification failed',
-      error: err.message,
-    });
-  }
-});
-
-// ======================================================
-// RESEND EMAIL OTP
-// ======================================================
-
-router.post('/resend-otp', async (req, res) => {
-  try {
-    const { email } = req.body;
-
-    if (!email) {
-      return res.status(400).json({
-        message: 'Email is required',
-      });
-    }
-
-    const user = await User.findOne({
-      email: email.trim().toLowerCase(),
-    });
-
-    if (!user) {
-      return res.status(404).json({
-        message: 'Account not found',
-      });
-    }
-
-    if (user.emailVerified) {
-      return res.status(400).json({
-        message: 'Email is already verified',
-      });
-    }
-
-    const otp = await createEmailOtp(user);
-
-    await sendVerificationEmail(user.email, otp);
-
-    res.json({
-      message: 'A new verification OTP has been sent to your email.',
-    });
-  } catch (err) {
-    console.error('Resend OTP error:', err);
-
-    res.status(500).json({
-      message: 'Could not resend OTP',
-      error: err.message,
-    });
-  }
-});
-
-// ======================================================
 // GET CURRENT USER
-// ======================================================
-
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('-password');
@@ -321,20 +285,15 @@ router.get('/me', requireAuth, async (req, res) => {
     }
 
     res.json(user);
+
   } catch (err) {
     res.status(500).json({
       message: 'Failed to fetch user',
-      error: err.message,
     });
   }
 });
 
-// ======================================================
 // UPDATE PROFILE
-// ======================================================
-
-// PUT /api/auth/profile
-// Update the currently logged-in user's name and address
 router.put('/profile', requireAuth, async (req, res) => {
   try {
     const { name, address } = req.body;
@@ -370,21 +329,17 @@ router.put('/profile', requireAuth, async (req, res) => {
         role: user.role,
         address: user.address,
         approved: user.approved,
-        emailVerified: user.emailVerified,
       },
     });
+
   } catch (err) {
     res.status(500).json({
       message: 'Failed to update profile',
-      error: err.message,
     });
   }
 });
 
-// ======================================================
 // CHANGE PASSWORD
-// ======================================================
-
 router.put('/change-password', requireAuth, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
@@ -420,28 +375,22 @@ router.put('/change-password', requireAuth, async (req, res) => {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    user.password = hashedPassword;
+    user.password = await bcrypt.hash(newPassword, 10);
 
     await user.save();
 
     res.json({
       message: 'Password changed successfully',
     });
+
   } catch (err) {
     res.status(500).json({
       message: 'Failed to change password',
-      error: err.message,
     });
   }
 });
 
-// ======================================================
 // FORGOT PASSWORD
-// ======================================================
-
-// Request a password reset
 router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
@@ -453,10 +402,9 @@ router.post('/forgot-password', async (req, res) => {
     }
 
     const user = await User.findOne({
-      email: email.toLowerCase(),
+      email: email.trim().toLowerCase(),
     });
 
-    // Don't reveal whether an email exists
     if (!user) {
       return res.json({
         message:
@@ -464,10 +412,8 @@ router.post('/forgot-password', async (req, res) => {
       });
     }
 
-    // Generate a secure random token
     const resetToken = crypto.randomBytes(32).toString('hex');
 
-    // Store a hashed version in the database
     const hashedToken = crypto
       .createHash('sha256')
       .update(resetToken)
@@ -475,14 +421,12 @@ router.post('/forgot-password', async (req, res) => {
 
     user.resetPasswordToken = hashedToken;
 
-    // Token expires after 15 minutes
     user.resetPasswordExpires = new Date(
       Date.now() + 15 * 60 * 1000
     );
 
     await user.save();
 
-    // For development/testing only
     const resetLink = `http://localhost:3000/reset-password/${resetToken}`;
 
     console.log('Password reset link:', resetLink);
@@ -492,19 +436,15 @@ router.post('/forgot-password', async (req, res) => {
         'If an account exists with this email, a password reset link has been generated.',
       resetLink,
     });
+
   } catch (err) {
     res.status(500).json({
       message: 'Failed to process password reset request',
-      error: err.message,
     });
   }
 });
 
-// ======================================================
 // RESET PASSWORD
-// ======================================================
-
-// Reset password using token
 router.post('/reset-password', async (req, res) => {
   try {
     const { token, newPassword } = req.body;
@@ -537,9 +477,7 @@ router.post('/reset-password', async (req, res) => {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    user.password = hashedPassword;
+    user.password = await bcrypt.hash(newPassword, 10);
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
 
@@ -548,10 +486,10 @@ router.post('/reset-password', async (req, res) => {
     res.json({
       message: 'Password reset successfully',
     });
+
   } catch (err) {
     res.status(500).json({
       message: 'Failed to reset password',
-      error: err.message,
     });
   }
 });

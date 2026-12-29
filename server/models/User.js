@@ -1,11 +1,9 @@
+
 const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      required: true,
-    },
+    name: { type: String, required: true },
 
     email: {
       type: String,
@@ -35,20 +33,23 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
+    // Email OTP verification
     emailVerified: {
       type: Boolean,
       default: false,
     },
 
-    emailOtpHash: {
+    emailVerificationToken: {
       type: String,
       default: null,
     },
 
-    emailOtpExpiresAt: {
+    emailVerificationExpires: {
       type: Date,
       default: null,
     },
+
+    // Password reset
     resetPasswordToken: {
       type: String,
       default: null,

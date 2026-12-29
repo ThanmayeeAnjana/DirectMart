@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../api/axios';
+import './DomainPage.css';
 
 export default function DomainPage() {
   const { domainKey } = useParams();
@@ -10,6 +11,7 @@ export default function DomainPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     setPage(1);
@@ -17,6 +19,7 @@ export default function DomainPage() {
 
   useEffect(() => {
     setLoading(true);
+    setError('');
 
     api
       .get('/products', {
@@ -27,15 +30,18 @@ export default function DomainPage() {
         },
       })
       .then((res) => {
-        setProducts(res.data.products);
-        setTotalPages(res.data.totalPages);
+        setProducts(res.data.products || []);
+        setTotalPages(res.data.totalPages || 1);
       })
       .catch((err) => {
         console.error(err);
         setProducts([]);
         setTotalPages(1);
+        setError('Unable to load products. Please try again.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+      });
   }, [domainKey, search, page]);
 
   const handleSearchChange = (e) => {
@@ -55,98 +61,277 @@ export default function DomainPage() {
     }
   };
 
+  const clearSearch = () => {
+    setSearch('');
+    setPage(1);
+  };
+
+  const domainName =
+    domainKey === 'pottery'
+      ? 'Pottery & Arts'
+      : domainKey
+        ? domainKey.charAt(0).toUpperCase() + domainKey.slice(1)
+        : 'Marketplace';
+
+  const domainEmoji =
+    domainKey === 'farming'
+      ? '🌾'
+      : domainKey === 'fishing'
+        ? '🐟'
+        : domainKey === 'pottery'
+          ? '🏺'
+          : domainKey === 'dairy'
+            ? '🥛'
+            : '🛍️';
+
   return (
-    <div style={{ padding: '2rem' }}>
-      <h2 style={{ textTransform: 'capitalize' }}>
-        {domainKey} products
-      </h2>
+    <main className="domain-page">
 
-      <input
-        placeholder="Search products..."
-        value={search}
-        onChange={handleSearchChange}
-        style={{
-          padding: '0.5rem',
-          marginBottom: '1rem',
-          width: '100%',
-          maxWidth: 300,
-        }}
-      />
+      <section className="domain-hero">
+        <div className="domain-hero-pattern"></div>
 
-      {loading && <p>Loading...</p>}
+        <div className="domain-hero-content">
+          <div className="domain-icon">
+            {domainEmoji}
+          </div>
 
-      {!loading && products.length === 0 && (
-        <p>No products found in this domain.</p>
-      )}
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns:
-            'repeat(auto-fill, minmax(200px, 1fr))',
-          gap: '1rem',
-        }}
-      >
-        {products.map((p) => (
-          <Link
-            key={p.id || p._id}
-            to={`/product/${p.id || p._id}`}
-            style={{
-              border: '1px solid #ddd',
-              borderRadius: 8,
-              padding: '1rem',
-              textDecoration: 'none',
-              color: 'inherit',
-            }}
-          >
-            {p.imageUrl && (
-              <img
-                src={p.imageUrl}
-                alt={p.name}
-                style={{
-                  width: '100%',
-                  height: 120,
-                  objectFit: 'cover',
-                }}
-              />
-            )}
-
-            <h4>{p.name}</h4>
-            <p>₹{p.price}</p>
-            <p>Stock: {p.stock}</p>
-          </Link>
-        ))}
-      </div>
-
-      {!loading && products.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '1rem',
-            marginTop: '2rem',
-          }}
-        >
-          <button
-            onClick={goToPreviousPage}
-            disabled={page === 1}
-          >
-            Previous
-          </button>
-
-          <span>
-            Page {page} of {totalPages}
+          <span className="domain-eyebrow">
+            DIRECT FROM LOCAL PRODUCERS
           </span>
 
-          <button
-            onClick={goToNextPage}
-            disabled={page === totalPages}
-          >
-            Next
-          </button>
+          <h1>{domainName}</h1>
+
+          <p>
+            Discover quality products from local producers
+            and shop directly from the source.
+          </p>
         </div>
-      )}
-    </div>
+      </section>
+
+      <section className="domain-content">
+
+        <div className="domain-toolbar">
+
+          <div className="domain-results-heading">
+            <span className="domain-section-label">
+              MARKETPLACE
+            </span>
+
+            <h2>Explore {domainName}</h2>
+
+            {!loading && !error && (
+              <p>
+                {products.length} product
+                {products.length !== 1 ? 's' : ''} available
+              </p>
+            )}
+          </div>
+
+          <div className="domain-search">
+            <span className="search-icon">⌕</span>
+
+            <input
+              type="text"
+              placeholder="Search products..."
+              value={search}
+              onChange={handleSearchChange}
+            />
+
+            {search && (
+              <button
+                type="button"
+                className="clear-search"
+                onClick={clearSearch}
+                aria-label="Clear search"
+              >
+                ×
+              </button>
+            )}
+          </div>
+
+        </div>
+
+        {search && !loading && !error && (
+          <div className="search-result-note">
+            <span>Searching for</span>
+            <strong>"{search}"</strong>
+            <button
+              type="button"
+              onClick={clearSearch}
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
+        {loading && (
+          <div className="domain-state">
+            <div className="loading-spinner"></div>
+
+            <h3>Finding products...</h3>
+
+            <p>
+              Please wait while we load the latest products.
+            </p>
+          </div>
+        )}
+
+        {error && (
+          <div className="domain-state domain-error-state">
+            <div className="state-icon">!</div>
+
+            <h3>Something went wrong</h3>
+
+            <p>{error}</p>
+          </div>
+        )}
+
+        {!loading && !error && products.length === 0 && (
+          <div className="domain-state">
+            <div className="state-icon">🔎</div>
+
+            <span className="empty-state-label">
+              NO PRODUCTS FOUND
+            </span>
+
+            <h3>No products found</h3>
+
+            <p>
+              {search
+                ? `We couldn't find any products matching "${search}".`
+                : 'There are no products available in this domain yet.'}
+            </p>
+
+            {search && (
+              <button
+                type="button"
+                className="clear-results-button"
+                onClick={clearSearch}
+              >
+                Clear search
+              </button>
+            )}
+          </div>
+        )}
+
+        {!loading && !error && products.length > 0 && (
+          <>
+            <div className="product-grid">
+
+              {products.map((product) => {
+                const productId = product.id || product._id;
+                const isInStock = product.stock > 0;
+
+                return (
+                  <Link
+                    key={productId}
+                    to={`/product/${productId}`}
+                    className="product-card"
+                  >
+                    <div className="product-image-wrapper">
+
+                      {product.imageUrl ? (
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          className="product-image"
+                        />
+                      ) : (
+                        <div className="product-no-image">
+                          <span>🛍️</span>
+                          <small>No image available</small>
+                        </div>
+                      )}
+
+                      <span
+                        className={`stock-badge ${
+                          isInStock
+                            ? 'in-stock'
+                            : 'out-of-stock'
+                        }`}
+                      >
+                        <span className="stock-dot"></span>
+
+                        {isInStock
+                          ? 'In stock'
+                          : 'Out of stock'}
+                      </span>
+                    </div>
+
+                    <div className="product-card-content">
+
+                      <div className="product-domain-tag">
+                        {domainName}
+                      </div>
+
+                      <h3 className="product-name">
+                        {product.name}
+                      </h3>
+
+                      <div className="product-price">
+                        ₹{product.price}
+                      </div>
+
+                      {product.description && (
+                        <p className="product-description">
+                          {product.description}
+                        </p>
+                      )}
+
+                      <div className="product-card-footer">
+
+                        <span className="product-stock">
+                          {isInStock
+                            ? `${product.stock} available`
+                            : 'Currently unavailable'}
+                        </span>
+
+                        <span className="view-product">
+                          View <span>→</span>
+                        </span>
+
+                      </div>
+
+                    </div>
+                  </Link>
+                );
+              })}
+
+            </div>
+
+            {totalPages > 1 && (
+              <div className="pagination">
+
+                <button
+                  type="button"
+                  onClick={goToPreviousPage}
+                  disabled={page === 1}
+                  className="pagination-button"
+                >
+                  ← Previous
+                </button>
+
+                <div className="pagination-info">
+                  <span>Page</span>
+                  <strong>{page}</strong>
+                  <span>of {totalPages}</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={goToNextPage}
+                  disabled={page === totalPages}
+                  className="pagination-button"
+                >
+                  Next →
+                </button>
+
+              </div>
+            )}
+          </>
+        )}
+
+      </section>
+    </main>
   );
 }
