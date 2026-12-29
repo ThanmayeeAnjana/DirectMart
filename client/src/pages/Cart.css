@@ -124,13 +124,24 @@
 .cart-item-image {
   width: 78px;
   height: 78px;
+  min-width: 78px;
+  min-height: 78px;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   border-radius: 11px;
   background: #edf5ef;
   color: #559765;
   font-size: 2rem;
+  flex-shrink: 0;
+}
+
+.cart-item-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 
 /* =========================
@@ -471,6 +482,8 @@
   .cart-item-image {
     width: 65px;
     height: 65px;
+    min-width: 65px;
+    min-height: 65px;
   }
 
   .cart-item-controls {
