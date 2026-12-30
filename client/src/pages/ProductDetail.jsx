@@ -17,7 +17,7 @@ function addToCart(product, quantity) {
     if (remainingStock <= 0) {
       alert(
         `You already have ${existing.quantity} ${product.name} items in your cart. ` +
-        `This is the maximum available stock.`
+          `This is the maximum available stock.`
       );
       return false;
     }
@@ -25,13 +25,16 @@ function addToCart(product, quantity) {
     if (quantity > remainingStock) {
       alert(
         `You already have ${existing.quantity} ${product.name} items in your cart. ` +
-        `Only ${remainingStock} more can be added.`
+          `Only ${remainingStock} more can be added.`
       );
       return false;
     }
 
     existing.quantity += quantity;
     existing.stock = product.stock;
+
+    // Keep product image in cart
+    existing.imageUrl = product.imageUrl;
   } else {
     if (quantity > product.stock) {
       alert(
@@ -45,6 +48,7 @@ function addToCart(product, quantity) {
       name: product.name,
       price: product.price,
       stock: product.stock,
+      imageUrl: product.imageUrl,
       quantity,
     });
   }
@@ -62,6 +66,14 @@ export default function ProductDetail() {
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
 
+  // Review states
+  const [reviews, setReviews] = useState([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewError, setReviewError] = useState('');
+  const [reviewSuccess, setReviewSuccess] = useState('');
+
+  // Load product
   useEffect(() => {
     api
       .get(`/products/${id}`)
@@ -72,6 +84,18 @@ export default function ProductDetail() {
       .catch((err) => {
         console.error(err);
         setError('Unable to load this product.');
+      });
+  }, [id]);
+
+  // Load reviews
+  useEffect(() => {
+    api
+      .get(`/reviews/product/${id}`)
+      .then((res) => {
+        setReviews(res.data);
+      })
+      .catch((err) => {
+        console.error('Failed to load reviews:', err);
       });
   }, [id]);
 
@@ -130,6 +154,55 @@ export default function ProductDetail() {
     }
   };
 
+  // Submit review
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+
+    setReviewError('');
+    setReviewSuccess('');
+
+    if (!reviewComment.trim()) {
+      setReviewError('Please write a review.');
+      return;
+    }
+
+    try {
+      const response = await api.post(`/reviews/product/${id}`, {
+        rating: reviewRating,
+        comment: reviewComment,
+      });
+
+      setReviews((prevReviews) => [
+        response.data,
+        ...prevReviews,
+      ]);
+
+      setReviewComment('');
+      setReviewRating(5);
+      setReviewSuccess(
+        'Your review was added successfully.'
+      );
+    } catch (err) {
+      console.error(err);
+
+      setReviewError(
+        err.response?.data?.message ||
+          'Unable to submit your review.'
+      );
+    }
+  };
+
+  // Calculate average rating
+  const averageRating =
+    reviews.length > 0
+      ? (
+          reviews.reduce(
+            (sum, review) => sum + review.rating,
+            0
+          ) / reviews.length
+        ).toFixed(1)
+      : '0.0';
+
   if (error && !product) {
     return (
       <main className="product-detail-page">
@@ -159,7 +232,9 @@ export default function ProductDetail() {
 
           <h2>Loading product...</h2>
 
-          <p>We're getting the product details for you.</p>
+          <p>
+            We're getting the product details for you.
+          </p>
         </div>
       </main>
     );
@@ -169,7 +244,6 @@ export default function ProductDetail() {
 
   return (
     <main className="product-detail-page">
-
       <div className="product-detail-container">
 
         <button
@@ -183,7 +257,6 @@ export default function ProductDetail() {
 
           {/* Product image */}
           <div className="product-detail-image-section">
-
             <div className="product-detail-image-wrapper">
 
               {product.imageUrl ? (
@@ -212,7 +285,6 @@ export default function ProductDetail() {
               </span>
 
             </div>
-
           </div>
 
           {/* Product information */}
@@ -228,6 +300,32 @@ export default function ProductDetail() {
 
             <div className="product-detail-price">
               ₹{product.price}
+            </div>
+
+            {/* Rating summary */}
+            <div className="product-rating-summary">
+
+              <span className="rating-stars">
+                {'★'.repeat(
+                  Math.round(Number(averageRating))
+                )}
+
+                {'☆'.repeat(
+                  5 - Math.round(Number(averageRating))
+                )}
+              </span>
+
+              <span className="rating-number">
+                {averageRating}
+              </span>
+
+              <span className="rating-count">
+                ({reviews.length}{' '}
+                {reviews.length === 1
+                  ? 'review'
+                  : 'reviews'})
+              </span>
+
             </div>
 
             <div className="product-divider"></div>
@@ -280,7 +378,6 @@ export default function ProductDetail() {
 
             {!outOfStock && (
               <>
-
                 <div className="quantity-section">
 
                   <label htmlFor="quantity">
@@ -292,7 +389,9 @@ export default function ProductDetail() {
                     <button
                       type="button"
                       onClick={() =>
-                        handleQuantityChange(quantity - 1)
+                        handleQuantityChange(
+                          quantity - 1
+                        )
                       }
                       disabled={quantity <= 1}
                       className="quantity-button"
@@ -307,7 +406,9 @@ export default function ProductDetail() {
                       max={product.stock}
                       value={quantity}
                       onChange={(e) =>
-                        handleQuantityChange(e.target.value)
+                        handleQuantityChange(
+                          e.target.value
+                        )
                       }
                       className="quantity-input"
                     />
@@ -315,9 +416,13 @@ export default function ProductDetail() {
                     <button
                       type="button"
                       onClick={() =>
-                        handleQuantityChange(quantity + 1)
+                        handleQuantityChange(
+                          quantity + 1
+                        )
                       }
-                      disabled={quantity >= product.stock}
+                      disabled={
+                        quantity >= product.stock
+                      }
                       className="quantity-button"
                     >
                       +
@@ -363,7 +468,6 @@ export default function ProductDetail() {
                   </button>
 
                 </div>
-
               </>
             )}
 
@@ -377,11 +481,201 @@ export default function ProductDetail() {
             )}
 
           </div>
-
         </div>
 
-      </div>
+        {/* Reviews section */}
+        <section className="reviews-section">
 
+          <div className="reviews-header">
+
+            <div>
+              <span className="product-detail-label">
+                CUSTOMER FEEDBACK
+              </span>
+
+              <h2>Reviews & Ratings</h2>
+            </div>
+
+            <div className="reviews-summary">
+
+              <div className="reviews-average">
+                {averageRating}
+              </div>
+
+              <div>
+                <div className="reviews-stars">
+                  {'★'.repeat(
+                    Math.round(Number(averageRating))
+                  )}
+
+                  {'☆'.repeat(
+                    5 - Math.round(Number(averageRating))
+                  )}
+                </div>
+
+                <span>
+                  {reviews.length}{' '}
+                  {reviews.length === 1
+                    ? 'review'
+                    : 'reviews'}
+                </span>
+              </div>
+
+            </div>
+
+          </div>
+
+          {/* Add review form */}
+          <div className="review-form-card">
+
+            <h3>Write a Review</h3>
+
+            <p>
+              Share your experience with this product.
+            </p>
+
+            <form onSubmit={handleReviewSubmit}>
+
+              <div className="review-rating-input">
+
+                <label>Your Rating</label>
+
+                <div className="review-star-buttons">
+
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      className={
+                        star <= reviewRating
+                          ? 'review-star active'
+                          : 'review-star'
+                      }
+                      onClick={() =>
+                        setReviewRating(star)
+                      }
+                    >
+                      ★
+                    </button>
+                  ))}
+
+                </div>
+
+              </div>
+
+              <div className="review-comment-input">
+
+                <label htmlFor="reviewComment">
+                  Your Review
+                </label>
+
+                <textarea
+                  id="reviewComment"
+                  value={reviewComment}
+                  onChange={(e) =>
+                    setReviewComment(e.target.value)
+                  }
+                  placeholder="Write your experience with this product..."
+                  rows="5"
+                />
+
+              </div>
+
+              {reviewError && (
+                <div className="review-error">
+                  {reviewError}
+                </div>
+              )}
+
+              {reviewSuccess && (
+                <div className="review-success">
+                  {reviewSuccess}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="review-submit-button"
+              >
+                Submit Review
+              </button>
+
+            </form>
+
+          </div>
+
+          {/* Existing reviews */}
+          <div className="reviews-list">
+
+            <h3>Customer Reviews</h3>
+
+            {reviews.length === 0 ? (
+              <div className="no-reviews">
+
+                <div className="no-reviews-icon">
+                  ⭐
+                </div>
+
+                <h4>No reviews yet</h4>
+
+                <p>
+                  Be the first customer to review
+                  this product.
+                </p>
+
+              </div>
+            ) : (
+              reviews.map((review) => (
+                <div
+                  key={review._id}
+                  className="review-card"
+                >
+
+                  <div className="review-card-header">
+
+                    <div className="review-user">
+
+                      <div className="review-avatar">
+                        {review.buyer?.name
+                          ?.charAt(0)
+                          ?.toUpperCase() || 'U'}
+                      </div>
+
+                      <div>
+                        <strong>
+                          {review.buyer?.name ||
+                            'Customer'}
+                        </strong>
+
+                        <small>
+                          {new Date(
+                            review.createdAt
+                          ).toLocaleDateString()}
+                        </small>
+                      </div>
+
+                    </div>
+
+                    <div className="review-card-rating">
+                      {'★'.repeat(review.rating)}
+                      {'☆'.repeat(5 - review.rating)}
+                    </div>
+
+                  </div>
+
+                  <p className="review-card-comment">
+                    {review.comment}
+                  </p>
+
+                </div>
+              ))
+            )}
+
+          </div>
+
+        </section>
+
+      </div>
     </main>
   );
 }

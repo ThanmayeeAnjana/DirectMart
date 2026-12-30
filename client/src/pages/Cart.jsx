@@ -40,6 +40,7 @@ export default function Cart() {
     );
 
     setCart(updated);
+
     localStorage.setItem(
       'cart',
       JSON.stringify(updated)
@@ -52,6 +53,7 @@ export default function Cart() {
     );
 
     setCart(updated);
+
     localStorage.setItem(
       'cart',
       JSON.stringify(updated)
@@ -165,8 +167,19 @@ export default function Cart() {
                     className="cart-item"
                   >
 
+                    {/* Product Image */}
                     <div className="cart-item-image">
-                      <span>🛍️</span>
+
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="cart-product-image"
+                        />
+                      ) : (
+                        <span>🛍️</span>
+                      )}
+
                     </div>
 
                     <div className="cart-item-info">
@@ -229,6 +242,7 @@ export default function Cart() {
                     </div>
 
                     <div className="cart-item-total">
+
                       <strong>
                         ₹{subtotal}
                       </strong>
@@ -241,6 +255,7 @@ export default function Cart() {
                       >
                         Remove
                       </button>
+
                     </div>
 
                   </article>
@@ -266,6 +281,7 @@ export default function Cart() {
             </div>
 
             <div className="summary-row">
+
               <span>
                 Items ({totalItems})
               </span>
@@ -273,24 +289,29 @@ export default function Cart() {
               <span>
                 ₹{total}
               </span>
+
             </div>
 
             <div className="summary-row">
+
               <span>Delivery</span>
 
               <span className="free-delivery">
                 FREE
               </span>
+
             </div>
 
             <div className="summary-divider"></div>
 
             <div className="summary-total">
+
               <span>Total</span>
 
               <strong>
                 ₹{total}
               </strong>
+
             </div>
 
             <button
@@ -304,6 +325,7 @@ export default function Cart() {
             </button>
 
             <div className="secure-checkout">
+
               <span>🔒</span>
 
               <p>
@@ -311,6 +333,7 @@ export default function Cart() {
                 <br />
                 Your order information is protected.
               </p>
+
             </div>
 
           </aside>

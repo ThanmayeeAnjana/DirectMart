@@ -7,6 +7,7 @@ export default function DomainPage() {
   const { domainKey } = useParams();
 
   const [products, setProducts] = useState([]);
+  const [ratings, setRatings] = useState({});
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -29,15 +30,69 @@ export default function DomainPage() {
           page,
         },
       })
-      .then((res) => {
-        setProducts(res.data.products || []);
+      .then(async (res) => {
+        const productList = res.data.products || [];
+
+        setProducts(productList);
         setTotalPages(res.data.totalPages || 1);
+
+        // Get ratings for each product
+        const ratingData = {};
+
+        await Promise.all(
+          productList.map(async (product) => {
+            const productId = product.id || product._id;
+
+            try {
+              const reviewResponse = await api.get(
+                `/reviews/product/${productId}`
+              );
+
+              const reviews = reviewResponse.data || [];
+
+              if (reviews.length > 0) {
+                const totalRating = reviews.reduce(
+                  (sum, review) => sum + review.rating,
+                  0
+                );
+
+                const averageRating =
+                  totalRating / reviews.length;
+
+                ratingData[productId] = {
+                  average: averageRating.toFixed(1),
+                  count: reviews.length,
+                };
+              } else {
+                ratingData[productId] = {
+                  average: null,
+                  count: 0,
+                };
+              }
+            } catch (reviewError) {
+              console.error(
+                `Unable to load reviews for product ${productId}`,
+                reviewError
+              );
+
+              ratingData[productId] = {
+                average: null,
+                count: 0,
+              };
+            }
+          })
+        );
+
+        setRatings(ratingData);
       })
       .catch((err) => {
         console.error(err);
         setProducts([]);
+        setRatings({});
         setTotalPages(1);
-        setError('Unable to load products. Please try again.');
+        setError(
+          'Unable to load products. Please try again.'
+        );
       })
       .finally(() => {
         setLoading(false);
@@ -70,7 +125,8 @@ export default function DomainPage() {
     domainKey === 'pottery'
       ? 'Pottery & Arts'
       : domainKey
-        ? domainKey.charAt(0).toUpperCase() + domainKey.slice(1)
+        ? domainKey.charAt(0).toUpperCase() +
+          domainKey.slice(1)
         : 'Marketplace';
 
   const domainEmoji =
@@ -154,7 +210,9 @@ export default function DomainPage() {
         {search && !loading && !error && (
           <div className="search-result-note">
             <span>Searching for</span>
+
             <strong>"{search}"</strong>
+
             <button
               type="button"
               onClick={clearSearch}
@@ -219,8 +277,13 @@ export default function DomainPage() {
             <div className="product-grid">
 
               {products.map((product) => {
-                const productId = product.id || product._id;
+                const productId =
+                  product.id || product._id;
+
                 const isInStock = product.stock > 0;
+
+                const productRating =
+                  ratings[productId];
 
                 return (
                   <Link
@@ -228,6 +291,7 @@ export default function DomainPage() {
                     to={`/product/${productId}`}
                     className="product-card"
                   >
+
                     <div className="product-image-wrapper">
 
                       {product.imageUrl ? (
@@ -239,7 +303,23 @@ export default function DomainPage() {
                       ) : (
                         <div className="product-no-image">
                           <span>🛍️</span>
-                          <small>No image available</small>
+
+                          <small>
+                            No image available
+                          </small>
+                        </div>
+                      )}
+
+                      {/* Overall product rating */}
+                      {productRating?.average && (
+                        <div className="product-rating-badge">
+                          <span>
+                            {productRating.average}
+                          </span>
+
+                          <span className="rating-star">
+                            ★
+                          </span>
                         </div>
                       )}
 
@@ -256,6 +336,7 @@ export default function DomainPage() {
                           ? 'In stock'
                           : 'Out of stock'}
                       </span>
+
                     </div>
 
                     <div className="product-card-content">
@@ -293,6 +374,7 @@ export default function DomainPage() {
                       </div>
 
                     </div>
+
                   </Link>
                 );
               })}
@@ -313,14 +395,20 @@ export default function DomainPage() {
 
                 <div className="pagination-info">
                   <span>Page</span>
+
                   <strong>{page}</strong>
-                  <span>of {totalPages}</span>
+
+                  <span>
+                    of {totalPages}
+                  </span>
                 </div>
 
                 <button
                   type="button"
                   onClick={goToNextPage}
-                  disabled={page === totalPages}
+                  disabled={
+                    page === totalPages
+                  }
                   className="pagination-button"
                 >
                   Next →
@@ -328,10 +416,12 @@ export default function DomainPage() {
 
               </div>
             )}
+
           </>
         )}
 
       </section>
+
     </main>
   );
 }
