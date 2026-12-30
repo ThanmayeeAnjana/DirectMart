@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../api/axios';
-import { useAuth } from '../context/AuthContext';
 import './Signup.css';
 
 export default function Signup() {
@@ -32,9 +31,9 @@ export default function Signup() {
     try {
       const res = await api.post('/auth/signup', form);
 
-navigate('/verify-otp', {
-  state: { email: res.data.email },
-});
+      navigate('/verify-otp', {
+        state: { email: res.data.email },
+      });
     } catch (err) {
       setError(
         err.response?.data?.message || 'Signup failed'
@@ -50,9 +49,7 @@ navigate('/verify-otp', {
 
         <div className="signup-intro">
           <div className="signup-brand-icon">🌿</div>
-
           <h1>Join DirectMart</h1>
-
           <p>
             Create your account and connect directly
             with your local community.
@@ -76,7 +73,6 @@ navigate('/verify-otp', {
 
             <div className="signup-form-group">
               <label htmlFor="name">Full name</label>
-
               <input
                 id="name"
                 name="name"
@@ -90,7 +86,6 @@ navigate('/verify-otp', {
 
             <div className="signup-form-group">
               <label htmlFor="email">Email address</label>
-
               <input
                 id="email"
                 name="email"
@@ -104,7 +99,6 @@ navigate('/verify-otp', {
 
             <div className="signup-form-group">
               <label htmlFor="password">Password</label>
-
               <input
                 id="password"
                 name="password"
@@ -118,7 +112,6 @@ navigate('/verify-otp', {
 
             <div className="signup-form-group">
               <label htmlFor="role">Account type</label>
-
               <select
                 id="role"
                 name="role"
