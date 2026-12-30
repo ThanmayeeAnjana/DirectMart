@@ -440,3 +440,26 @@
     padding: 35px 20px;
   }
 }
+
+.order-item-icon {
+  width: 60px;
+  height: 60px;
+  min-width: 60px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0f7f1;
+}
+
+.order-item-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.order-item-icon span {
+  font-size: 25px;
+}
