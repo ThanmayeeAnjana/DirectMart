@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
@@ -32,7 +33,7 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
-    // Email verification
+    // Email OTP verification
     emailVerified: {
       type: Boolean,
       default: false,
