@@ -103,6 +103,12 @@ export default function Signup() {
         state: { email: res.data.email },
       });
 
+<<<<<<< HEAD
+=======
+      navigate('/verify-otp', {
+        state: { email: res.data.email },
+      });
+>>>>>>> origin/feature/auth
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -120,9 +126,7 @@ export default function Signup() {
 
         <div className="signup-intro">
           <div className="signup-brand-icon">🌿</div>
-
           <h1>Join DirectMart</h1>
-
           <p>
             Create your account and connect directly
             with your local community.
@@ -146,7 +150,6 @@ export default function Signup() {
 
             <div className="signup-form-group">
               <label htmlFor="name">Full name</label>
-
               <input
                 id="name"
                 name="name"
@@ -160,7 +163,6 @@ export default function Signup() {
 
             <div className="signup-form-group">
               <label htmlFor="email">Email address</label>
-
               <input
                 id="email"
                 name="email"
@@ -174,7 +176,6 @@ export default function Signup() {
 
             <div className="signup-form-group">
               <label htmlFor="password">Password</label>
-
               <input
                 id="password"
                 name="password"
@@ -188,7 +189,6 @@ export default function Signup() {
 
             <div className="signup-form-group">
               <label htmlFor="role">Account type</label>
-
               <select
                 id="role"
                 name="role"
