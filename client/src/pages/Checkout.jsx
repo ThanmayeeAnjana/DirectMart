@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
@@ -22,6 +23,7 @@ export default function Checkout() {
     0
   );
 
+  // PLACE ORDER FUNCTION
   const handlePlaceOrder = async () => {
     if (cart.length === 0) {
       setError('Your cart is empty.');
@@ -32,7 +34,40 @@ export default function Checkout() {
     setError('');
 
     try {
-      // 1. Create Razorpay order on backend
+      // 1. Check browser geolocation support
+      if (!navigator.geolocation) {
+        throw new Error(
+          'Geolocation is not supported by your browser.'
+        );
+      }
+
+      // 2. Get buyer's current location
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          resolve,
+          reject,
+          {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0,
+          }
+        );
+      });
+
+      const location = {
+        type: 'Point',
+        coordinates: [
+          position.coords.longitude,
+          position.coords.latitude,
+        ],
+      };
+
+      // 3. Validate buyer location (20 km radius)
+      await api.post('/orders/validate-location', {
+        location,
+      });
+
+      // 4. Create Razorpay order
       const { data: razorpayOrder } = await api.post(
         '/payment/create-order',
         {
@@ -40,7 +75,7 @@ export default function Checkout() {
         }
       );
 
-      // 2. Configure Razorpay Checkout
+      // 5. Configure Razorpay Checkout
       const options = {
         key: process.env.REACT_APP_RAZORPAY_KEY_ID,
 
@@ -52,9 +87,10 @@ export default function Checkout() {
 
         order_id: razorpayOrder.id,
 
+        // 6. Handle successful payment
         handler: async function (response) {
           try {
-            // 3. Verify payment signature on backend
+            // Verify payment signature
             const verifyResponse = await api.post(
               '/payment/verify',
               {
@@ -72,28 +108,29 @@ export default function Checkout() {
               return;
             }
 
-            // 4. Create DirectMart order
+            // 7. Create DirectMart order
             await api.post('/orders', {
               items: cart.map((item) => ({
                 productId: item.productId,
                 quantity: item.quantity,
               })),
               totalAmount: total,
-              paymentId:
-                response.razorpay_payment_id,
+              paymentId: response.razorpay_payment_id,
+              location,
             });
 
-            // 5. Clear cart
+            // 8. Clear cart
             localStorage.removeItem('cart');
 
-            // 6. Go to orders page
+            // 9. Navigate to orders page
             navigate('/my-orders');
+
           } catch (err) {
             console.error(err);
 
             setError(
               err.response?.data?.message ||
-                'Payment verification/order creation failed.'
+              'Payment verification/order creation failed.'
             );
           } finally {
             setPlacing(false);
@@ -117,7 +154,7 @@ export default function Checkout() {
         },
       };
 
-      // 7. Open Razorpay popup
+      // 10. Open Razorpay popup
       const razorpay = new window.Razorpay(options);
 
       razorpay.on('payment.failed', function (response) {
@@ -128,25 +165,42 @@ export default function Checkout() {
 
         setError(
           response.error?.description ||
-            'Payment failed. Please try again.'
+          'Payment failed. Please try again.'
         );
 
         setPlacing(false);
       });
 
       razorpay.open();
+
     } catch (err) {
       console.error(err);
 
-      setError(
-        err.response?.data?.message ||
+      if (err.code === 1) {
+        setError(
+          'Please allow location access to place your order.'
+        );
+      } else if (err.code === 2) {
+        setError(
+          'Unable to detect your location. Please try again.'
+        );
+      } else if (err.code === 3) {
+        setError(
+          'Location request timed out. Please try again.'
+        );
+      } else {
+        setError(
+          err.response?.data?.message ||
+          err.message ||
           'Unable to start payment.'
-      );
+        );
+      }
 
       setPlacing(false);
     }
   };
 
+  // EMPTY CART UI
   if (cart.length === 0) {
     return (
       <main className="checkout-page">
@@ -178,6 +232,7 @@ export default function Checkout() {
     );
   }
 
+  // MAIN CHECKOUT UI
   return (
     <main className="checkout-page">
       <div className="checkout-container">
@@ -219,9 +274,7 @@ export default function Checkout() {
 
               <span className="item-count">
                 {totalItems}{' '}
-                {totalItems === 1
-                  ? 'item'
-                  : 'items'}
+                {totalItems === 1 ? 'item' : 'items'}
               </span>
             </div>
 
@@ -363,6 +416,7 @@ export default function Checkout() {
           </section>
         </div>
 
+        {/* TRUST SECTION */}
         <div className="checkout-trust">
           <div>
             <span>🛡️</span>
@@ -384,7 +438,9 @@ export default function Checkout() {
             <span>✓</span>
             <div>
               <strong>Verified Orders</strong>
-              <small>Payment verified before confirmation</small>
+              <small>
+                Payment verified before confirmation
+              </small>
             </div>
           </div>
         </div>
