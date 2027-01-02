@@ -5,7 +5,11 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { requireAuth } = require('../middleware/auth');
-const { sendOTP } = require('../config/email');
+const {
+  sendOTP,
+  sendSellerApprovalNotification,
+} = require('../config/email');
+const { isInsideServiceArea } = require('../utils/location');
 
 const router = express.Router();
 
@@ -28,7 +32,7 @@ function hashOTP(otp) {
 // SIGNUP - Create account and send OTP
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, password, role, phone } = req.body;
+    const { name, email, password, role, phone, location } = req.body;
 
     if (!name || !email || !password || !role) {
       return res.status(400).json({
@@ -57,6 +61,54 @@ router.post('/signup', async (req, res) => {
       }
     }
 
+    // Validate seller location
+    let savedLocation;
+
+    if (role === 'seller') {
+      const coordinates = location?.coordinates;
+
+      if (
+        !Array.isArray(coordinates) ||
+        coordinates.length !== 2 ||
+        typeof coordinates[0] !== 'number' ||
+        typeof coordinates[1] !== 'number' ||
+        !Number.isFinite(coordinates[0]) ||
+        !Number.isFinite(coordinates[1])
+      ) {
+        return res.status(400).json({
+          message: 'A valid seller location is required.',
+        });
+      }
+
+      const longitude = coordinates[0];
+      const latitude = coordinates[1];
+
+      if (
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180
+      ) {
+        return res.status(400).json({
+          message: 'Invalid location coordinates.',
+        });
+      }
+
+      const result = isInsideServiceArea(latitude, longitude);
+
+      if (!result.allowed) {
+        return res.status(403).json({
+          message:
+            'Sorry! Sellers can register only within 20 km of Bhimavaram.',
+        });
+      }
+
+      savedLocation = {
+        type: 'Point',
+        coordinates: [longitude, latitude],
+      };
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
 
     const existing = await User.findOne({
@@ -74,7 +126,7 @@ router.post('/signup', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     const otp = generateOTP();
 
-    const user = await User.create({
+    const userData = {
       name: name.trim(),
       email: normalizedEmail,
       password: hashedPassword,
@@ -85,7 +137,13 @@ router.post('/signup', async (req, res) => {
       emailVerificationExpires: new Date(
         Date.now() + 5 * 60 * 1000
       ),
-    });
+    };
+
+    if (savedLocation) {
+      userData.location = savedLocation;
+    }
+
+    const user = await User.create(userData);
 
     try {
       await sendOTP(normalizedEmail, otp);
@@ -103,7 +161,6 @@ router.post('/signup', async (req, res) => {
       message: 'Registration successful. OTP sent to your email.',
       email: normalizedEmail,
     });
-
   } catch (err) {
     console.error('Signup error:', err);
 
@@ -168,10 +225,31 @@ router.post('/verify-otp', async (req, res) => {
 
     await user.save();
 
-    res.json({
-      message: 'Email verified successfully! You can now login.',
-    });
+    // Notify admin about pending seller approval
+    if (user.role === 'seller' && !user.approved) {
+      try {
+        await sendSellerApprovalNotification({
+          name: user.name,
+          email: user.email,
+        });
 
+        console.log(
+          `Admin notified about pending seller: ${user.email}`
+        );
+      } catch (emailError) {
+        console.error(
+          'Admin seller notification email failed:',
+          emailError
+        );
+      }
+    }
+
+    res.json({
+      message:
+        user.role === 'seller'
+          ? 'Email verified successfully! Your account is waiting for admin approval.'
+          : 'Email verified successfully! You can now login.',
+    });
   } catch (err) {
     console.error('OTP verification error:', err);
 
@@ -234,7 +312,6 @@ router.post('/resend-otp', async (req, res) => {
     res.json({
       message: 'A new OTP has been sent to your email.',
     });
-
   } catch (err) {
     console.error('Resend OTP error:', err);
 
@@ -283,7 +360,6 @@ router.post('/login', async (req, res) => {
         role: user.role,
       },
     });
-
   } catch (err) {
     console.error('Login error:', err);
 
@@ -305,7 +381,6 @@ router.get('/me', requireAuth, async (req, res) => {
     }
 
     res.json(user);
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to fetch user',
@@ -332,7 +407,7 @@ router.put('/profile', requireAuth, async (req, res) => {
       });
     }
 
-    // Validate phone number when a seller updates it
+    // Validate seller phone number
     if (user.role === 'seller' && phone !== undefined) {
       const updatedPhone = String(phone).trim();
       const phoneRegex = /^\+?[0-9]{10,15}$/;
@@ -366,7 +441,6 @@ router.put('/profile', requireAuth, async (req, res) => {
         approved: user.approved,
       },
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to update profile',
@@ -417,7 +491,6 @@ router.put('/change-password', requireAuth, async (req, res) => {
     res.json({
       message: 'Password changed successfully',
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to change password',
@@ -471,7 +544,6 @@ router.post('/forgot-password', async (req, res) => {
         'If an account exists with this email, a password reset link has been generated.',
       resetLink,
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to process password reset request',
@@ -521,7 +593,6 @@ router.post('/reset-password', async (req, res) => {
     res.json({
       message: 'Password reset successfully',
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to reset password',

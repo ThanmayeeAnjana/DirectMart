@@ -3,9 +3,9 @@ const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
   {
-    name: { 
-      type: String, 
-      required: true 
+    name: {
+      type: String,
+      required: true,
     },
 
     email: {
@@ -36,6 +36,25 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true,
+    },
+
+    // User location for nearby seller searches
+    location: {
+      type: new mongoose.Schema(
+        {
+          type: {
+            type: String,
+            enum: ['Point'],
+            default: 'Point',
+          },
+          coordinates: {
+            type: [Number],
+            required: true,
+          },
+        },
+        { _id: false }
+      ),
+      default: undefined,
     },
 
     approved: {
@@ -72,5 +91,8 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Geographical index for nearby seller searches
+userSchema.index({ location: '2dsphere' });
 
 module.exports = mongoose.model('User', userSchema);

@@ -159,7 +159,14 @@ export default function AdminDashboard() {
             </div>
           </div>
         </section>
-
+{pendingCount > 0 && (
+  <div className="seller-error-banner">
+    <span>!</span>
+    {pendingCount} seller
+    {pendingCount > 1 ? 's are' : ' is'} waiting
+    for your approval.
+  </div>
+)}
         <section className="seller-card">
 
           <div className="seller-card-header">

@@ -1,8 +1,10 @@
+
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import BuyerLocationGuard from './components/BuyerLocationGuard';
 import Navbar from './components/Navbar';
 import VerifyOTP from './pages/VerifyOTP';
 import Home from './pages/Home';
@@ -23,41 +25,86 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Navbar />
-        <Routes>
-          <Route path="/forgot-password" element={<ForgotPassword />}/>
-          <Route path="/reset-password/:token" element={<ResetPassword />}/>
-          <Route path="/" element={<Home />} />
-          <Route path="/domain/:domainKey" element={<DomainPage />} />
-          <Route path="/product/:id" element={<ProductDetail />} />
-          <Route path="/cart" element={<Cart />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/verify-otp" element={<VerifyOTP />} />
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-<Route path="/admin/dashboard" element={
-  <ProtectedRoute role="admin">
-    <AdminDashboard />
-  </ProtectedRoute>
-} />
+        <BuyerLocationGuard>
+          <Navbar />
 
-          <Route path="/checkout" element={
-            <ProtectedRoute role="buyer"><Checkout /></ProtectedRoute>
-          } />
-          <Route path="/my-orders" element={
-            <ProtectedRoute role="buyer"><MyOrders /></ProtectedRoute>
-          } />
+          <Routes>
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password/:token" element={<ResetPassword />} />
 
-          <Route path="/seller/dashboard" element={
-            <ProtectedRoute role="seller"><SellerDashboard /></ProtectedRoute>
-          } />
-          <Route path="/seller/add-product" element={
-            <ProtectedRoute role="seller"><AddProduct /></ProtectedRoute>
-          } />
-          <Route path="/seller/orders" element={
-            <ProtectedRoute role="seller"><SellerOrders /></ProtectedRoute>
-          } />
-        </Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/domain/:domainKey" element={<DomainPage />} />
+            <Route path="/product/:id" element={<ProductDetail />} />
+            <Route path="/cart" element={<Cart />} />
+
+            <Route path="/login" element={<Login />} />
+            <Route path="/verify-otp" element={<VerifyOTP />} />
+            <Route path="/signup" element={<Signup />} />
+
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <Profile />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin/dashboard"
+              element={
+                <ProtectedRoute role="admin">
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/checkout"
+              element={
+                <ProtectedRoute role="buyer">
+                  <Checkout />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/my-orders"
+              element={
+                <ProtectedRoute role="buyer">
+                  <MyOrders />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/seller/dashboard"
+              element={
+                <ProtectedRoute role="seller">
+                  <SellerDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/seller/add-product"
+              element={
+                <ProtectedRoute role="seller">
+                  <AddProduct />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/seller/orders"
+              element={
+                <ProtectedRoute role="seller">
+                  <SellerOrders />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </BuyerLocationGuard>
       </BrowserRouter>
     </AuthProvider>
   );

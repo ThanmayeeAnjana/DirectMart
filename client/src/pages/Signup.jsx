@@ -25,10 +25,63 @@ export default function Signup() {
       ...form,
       [name]: value,
     });
+
+    setError('');
+  };
+
+  // Get seller's current location
+  const getSellerLocation = () => {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(
+          new Error('Geolocation is not supported by your browser.')
+        );
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          resolve({
+            type: 'Point',
+            coordinates: [
+              position.coords.longitude,
+              position.coords.latitude,
+            ],
+          });
+        },
+        (err) => {
+          if (err.code === 1) {
+            reject(
+              new Error(
+                'Location permission denied. Please allow location access to register as a seller.'
+              )
+            );
+          } else if (err.code === 2) {
+            reject(
+              new Error(
+                'Your location is currently unavailable. Please try again.'
+              )
+            );
+          } else {
+            reject(
+              new Error(
+                'Location request timed out. Please try again.'
+              )
+            );
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0,
+        }
+      );
+    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError('');
 
     // Validate seller phone number
@@ -44,14 +97,37 @@ export default function Signup() {
     setLoading(true);
 
     try {
-      const res = await api.post('/auth/signup', form);
+      let signupData = { ...form };
+
+      // Get location only for sellers
+      if (form.role === 'seller') {
+        setError('');
+
+        const location = await getSellerLocation();
+
+        signupData = {
+          ...form,
+          location,
+        };
+      }
+
+      const res = await api.post('/auth/signup', signupData);
 
       navigate('/verify-otp', {
         state: { email: res.data.email },
       });
+
+<<<<<<< HEAD
+=======
+      navigate('/verify-otp', {
+        state: { email: res.data.email },
+      });
+>>>>>>> origin/feature/auth
     } catch (err) {
       setError(
-        err.response?.data?.message || 'Signup failed'
+        err.response?.data?.message ||
+        err.message ||
+        'Signup failed. Please try again.'
       );
     } finally {
       setLoading(false);
@@ -141,6 +217,13 @@ export default function Signup() {
               <p className="role-help">
                 Choose how you plan to use DirectMart.
               </p>
+
+              {form.role === 'seller' && (
+                <p className="role-help">
+                  Sellers must allow location access and register
+                  within 20 km of Bhimavaram.
+                </p>
+              )}
             </div>
 
             {/* Show phone number only for sellers */}
@@ -174,7 +257,9 @@ export default function Signup() {
               className="signup-submit"
               disabled={loading}
             >
-              {loading ? 'Creating account...' : 'Create account'}
+              {loading
+                ? 'Creating account...'
+                : 'Create account'}
             </button>
 
           </form>

@@ -5,14 +5,14 @@ const Product = require('../models/Product');
 const User = require('../models/User');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { storage } = require('../utils/cloudinary');
+const { isInsideServiceArea } = require('../utils/location');
 
 const router = express.Router();
 const upload = multer({ storage });
 
 const PAGE_SIZE = 12;
 
-// Middleware:
-// Seller must be approved before performing seller product actions.
+// Seller must be approved and inside the service area.
 async function requireApprovedSeller(req, res, next) {
   try {
     const seller = await User.findOne({
@@ -32,6 +32,26 @@ async function requireApprovedSeller(req, res, next) {
       });
     }
 
+    if (
+      !seller.location ||
+      !seller.location.coordinates ||
+      seller.location.coordinates.length !== 2
+    ) {
+      return res.status(403).json({
+        message: 'Seller location is not available.',
+      });
+    }
+
+    const [longitude, latitude] = seller.location.coordinates;
+    const result = isInsideServiceArea(latitude, longitude);
+
+    if (!result.allowed) {
+      return res.status(403).json({
+        message: 'Your seller account is outside the 20 km Bhimavaram service area.',
+      });
+    }
+
+    req.seller = seller;
     next();
   } catch (err) {
     return res.status(500).json({
@@ -42,24 +62,36 @@ async function requireApprovedSeller(req, res, next) {
 }
 
 // GET /api/products?domain=farming&search=tomato&page=1
-// Public route.
-// Only products belonging to approved sellers are visible.
+// Public route. Only products from approved sellers
+// inside the service area are visible.
 router.get('/', async (req, res) => {
   try {
     const { domain, search, page = 1 } = req.query;
+    const currentPage = Number(page);
 
-    // Find only approved sellers
+    if (!Number.isInteger(currentPage) || currentPage < 1) {
+      return res.status(400).json({
+        message: 'Invalid page number',
+      });
+    }
+
     const approvedSellers = await User.find({
       role: 'seller',
       approved: true,
-    }).select('_id');
+      'location.type': 'Point',
+      'location.coordinates.0': { $type: 'number' },
+      'location.coordinates.1': { $type: 'number' },
+    }).select('_id location');
 
-    const approvedSellerIds = approvedSellers.map(
-      (user) => user._id
-    );
+    const eligibleSellerIds = approvedSellers
+      .filter((seller) => {
+        const [longitude, latitude] = seller.location.coordinates;
+        return isInsideServiceArea(latitude, longitude).allowed;
+      })
+      .map((seller) => seller._id);
 
     const filter = {
-      sellerId: { $in: approvedSellerIds },
+      sellerId: { $in: eligibleSellerIds },
     };
 
     if (domain) {
@@ -68,12 +100,12 @@ router.get('/', async (req, res) => {
 
     if (search) {
       filter.name = {
-        $regex: search,
+        $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
         $options: 'i',
       };
     }
 
-    const skip = (Number(page) - 1) * PAGE_SIZE;
+    const skip = (currentPage - 1) * PAGE_SIZE;
 
     const [products, count] = await Promise.all([
       Product.find(filter)
@@ -90,6 +122,8 @@ router.get('/', async (req, res) => {
       totalPages: Math.ceil(count / PAGE_SIZE) || 1,
     });
   } catch (err) {
+    console.error('Fetch products error:', err);
+
     res.status(500).json({
       message: 'Failed to fetch products',
       error: err.message,
@@ -97,7 +131,8 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Sellers can view their own products.
+// Sellers can view their own products,
+// even if their account is pending/unapproved.
 router.get(
   '/seller/mine',
   requireAuth,
@@ -119,32 +154,39 @@ router.get(
 );
 
 // GET /api/products/:id
-// Public route.
-// Retrieves seller name and phone number.
+// Public access only to products from approved sellers
+// inside the service area.
+// Also retrieves the seller's phone number for Call Seller.
 router.get('/:id', async (req, res) => {
   try {
     const product = await Product.findById(req.params.id).populate(
       'sellerId',
-      'name approved role phone'
+      'name approved role phone location'
     );
 
-    if (!product) {
+    if (!product || !product.sellerId) {
       return res.status(404).json({
         message: 'Product not found',
       });
     }
 
-    if (!product.sellerId) {
+    const seller = product.sellerId;
+
+    if (
+      seller.role !== 'seller' ||
+      seller.approved !== true ||
+      !seller.location ||
+      !seller.location.coordinates ||
+      seller.location.coordinates.length !== 2
+    ) {
       return res.status(404).json({
-        message: 'Seller information not found',
+        message: 'Product not found',
       });
     }
 
-    // Only approved seller products are publicly accessible.
-    if (
-      product.sellerId.role === 'seller' &&
-      product.sellerId.approved !== true
-    ) {
+    const [longitude, latitude] = seller.location.coordinates;
+
+    if (!isInsideServiceArea(latitude, longitude).allowed) {
       return res.status(404).json({
         message: 'Product not found',
       });
@@ -160,7 +202,8 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/products
-// Only approved sellers can create products.
+// Only an approved seller inside the service area
+// can create a product.
 router.post(
   '/',
   requireAuth,
@@ -184,11 +227,30 @@ router.post(
         });
       }
 
+      const numericPrice = Number(price);
+
+      if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+        return res.status(400).json({
+          message: 'Please provide a valid product price',
+        });
+      }
+
+      const numericStock =
+        stock === undefined || stock === ''
+          ? 0
+          : Number(stock);
+
+      if (!Number.isInteger(numericStock) || numericStock < 0) {
+        return res.status(400).json({
+          message: 'Please provide a valid stock quantity',
+        });
+      }
+
       const product = await Product.create({
         sellerId: req.user.id,
-        name,
-        price,
-        stock: stock || 0,
+        name: name.trim(),
+        price: numericPrice,
+        stock: numericStock,
         description,
         domain,
         category,
@@ -206,7 +268,8 @@ router.post(
 );
 
 // PUT /api/products/:id
-// Only the product owner can edit their product.
+// Only an approved seller who owns the product
+// and is inside the service area can edit it.
 router.put(
   '/:id',
   requireAuth,
@@ -244,12 +307,35 @@ router.put(
         }
       });
 
+      if (req.body.price !== undefined) {
+        const numericPrice = Number(req.body.price);
+
+        if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+          return res.status(400).json({
+            message: 'Please provide a valid product price',
+          });
+        }
+
+        product.price = numericPrice;
+      }
+
+      if (req.body.stock !== undefined) {
+        const numericStock = Number(req.body.stock);
+
+        if (!Number.isInteger(numericStock) || numericStock < 0) {
+          return res.status(400).json({
+            message: 'Please provide a valid stock quantity',
+          });
+        }
+
+        product.stock = numericStock;
+      }
+
       if (req.file) {
         product.imageUrl = req.file.path;
       }
 
       await product.save();
-
       res.json(product);
     } catch (err) {
       res.status(500).json({
@@ -261,7 +347,8 @@ router.put(
 );
 
 // DELETE /api/products/:id
-// Only the product owner can delete their product.
+// Only an approved seller who owns the product
+// and is inside the service area can delete it.
 router.delete(
   '/:id',
   requireAuth,
