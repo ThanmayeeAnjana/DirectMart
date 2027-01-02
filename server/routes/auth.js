@@ -5,7 +5,11 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { requireAuth } = require('../middleware/auth');
-const { sendOTP } = require('../config/email');
+const {
+  sendOTP,
+  sendSellerApprovalNotification,
+} = require('../config/email');
+const { isInsideServiceArea } = require('../utils/location');
 
 const router = express.Router();
 
@@ -28,7 +32,7 @@ function hashOTP(otp) {
 // SIGNUP - Create account and send OTP
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password, role, location } = req.body;
 
     if (!name || !email || !password || !role) {
       return res.status(400).json({
@@ -42,9 +46,59 @@ router.post('/signup', async (req, res) => {
       });
     }
 
+    let savedLocation;
+
+    // Sellers must provide a valid location within 20 km
+    if (role === 'seller') {
+      const coordinates = location?.coordinates;
+
+      if (
+        !Array.isArray(coordinates) ||
+        coordinates.length !== 2 ||
+        typeof coordinates[0] !== 'number' ||
+        typeof coordinates[1] !== 'number' ||
+        !Number.isFinite(coordinates[0]) ||
+        !Number.isFinite(coordinates[1])
+      ) {
+        return res.status(400).json({
+          message: 'A valid seller location is required.',
+        });
+      }
+
+      const longitude = coordinates[0];
+      const latitude = coordinates[1];
+
+      if (
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180
+      ) {
+        return res.status(400).json({
+          message: 'Invalid location coordinates.',
+        });
+      }
+
+      const result = isInsideServiceArea(latitude, longitude);
+
+      if (!result.allowed) {
+        return res.status(403).json({
+          message:
+            'Sorry! Sellers can register only within 20 km of Bhimavaram.',
+        });
+      }
+
+      savedLocation = {
+        type: 'Point',
+        coordinates: [longitude, latitude],
+      };
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
 
-    const existing = await User.findOne({ email: normalizedEmail });
+    const existing = await User.findOne({
+      email: normalizedEmail,
+    });
 
     if (existing) {
       return res.status(409).json({
@@ -57,15 +111,24 @@ router.post('/signup', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     const otp = generateOTP();
 
-    const user = await User.create({
+    const userData = {
       name: name.trim(),
       email: normalizedEmail,
       password: hashedPassword,
       role,
       emailVerified: false,
       emailVerificationToken: hashOTP(otp),
-      emailVerificationExpires: new Date(Date.now() + 5 * 60 * 1000),
-    });
+      emailVerificationExpires: new Date(
+        Date.now() + 5 * 60 * 1000
+      ),
+    };
+
+    // Save location only when provided by a seller
+    if (savedLocation) {
+      userData.location = savedLocation;
+    }
+
+    const user = await User.create(userData);
 
     try {
       await sendOTP(normalizedEmail, otp);
@@ -141,16 +204,38 @@ router.post('/verify-otp', async (req, res) => {
         message: 'Incorrect OTP. Please try again.',
       });
     }
+user.emailVerified = true;
+user.emailVerificationToken = null;
+user.emailVerificationExpires = null;
 
-    user.emailVerified = true;
-    user.emailVerificationToken = null;
-    user.emailVerificationExpires = null;
+await user.save();
 
-    await user.save();
-
-    res.json({
-      message: 'Email verified successfully! You can now login.',
+// Notify admin only after a seller verifies their email
+if (user.role === 'seller' && !user.approved) {
+  try {
+    await sendSellerApprovalNotification({
+      name: user.name,
+      email: user.email,
     });
+
+    console.log(
+      `Admin notified about pending seller: ${user.email}`
+    );
+  } catch (emailError) {
+    // Keep the verified seller account even if admin email fails
+    console.error(
+      'Admin seller notification email failed:',
+      emailError
+    );
+  }
+}
+
+res.json({
+  message:
+    user.role === 'seller'
+      ? 'Email verified successfully! Your account is waiting for admin approval.'
+      : 'Email verified successfully! You can now login.',
+});
 
   } catch (err) {
     console.error('OTP verification error:', err);
