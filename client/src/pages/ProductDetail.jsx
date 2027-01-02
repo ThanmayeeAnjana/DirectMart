@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
@@ -17,7 +18,7 @@ function addToCart(product, quantity) {
     if (remainingStock <= 0) {
       alert(
         `You already have ${existing.quantity} ${product.name} items in your cart. ` +
-          `This is the maximum available stock.`
+        `This is the maximum available stock.`
       );
       return false;
     }
@@ -25,7 +26,7 @@ function addToCart(product, quantity) {
     if (quantity > remainingStock) {
       alert(
         `You already have ${existing.quantity} ${product.name} items in your cart. ` +
-          `Only ${remainingStock} more can be added.`
+        `Only ${remainingStock} more can be added.`
       );
       return false;
     }
@@ -187,7 +188,7 @@ export default function ProductDetail() {
 
       setReviewError(
         err.response?.data?.message ||
-          'Unable to submit your review.'
+        'Unable to submit your review.'
       );
     }
   };
@@ -376,6 +377,23 @@ export default function ProductDetail() {
 
             </div>
 
+            {/* Contact Seller */}
+            <div className="contact-seller-section">
+              {product.sellerId?.phone ? (
+                <a
+                  href={`tel:${product.sellerId.phone}`}
+                  className="contact-seller-button"
+                >
+                  <span>📞</span>
+                  Call Seller
+                </a>
+              ) : (
+                <p className="seller-contact-unavailable">
+                  Seller contact number is not available.
+                </p>
+              )}
+            </div>
+
             {!outOfStock && (
               <>
                 <div className="quantity-section">
@@ -389,9 +407,7 @@ export default function ProductDetail() {
                     <button
                       type="button"
                       onClick={() =>
-                        handleQuantityChange(
-                          quantity - 1
-                        )
+                        handleQuantityChange(quantity - 1)
                       }
                       disabled={quantity <= 1}
                       className="quantity-button"
@@ -406,9 +422,7 @@ export default function ProductDetail() {
                       max={product.stock}
                       value={quantity}
                       onChange={(e) =>
-                        handleQuantityChange(
-                          e.target.value
-                        )
+                        handleQuantityChange(e.target.value)
                       }
                       className="quantity-input"
                     />
@@ -416,9 +430,7 @@ export default function ProductDetail() {
                     <button
                       type="button"
                       onClick={() =>
-                        handleQuantityChange(
-                          quantity + 1
-                        )
+                        handleQuantityChange(quantity + 1)
                       }
                       disabled={
                         quantity >= product.stock

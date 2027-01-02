@@ -28,7 +28,7 @@ function hashOTP(otp) {
 // SIGNUP - Create account and send OTP
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password, role, phone } = req.body;
 
     if (!name || !email || !password || !role) {
       return res.status(400).json({
@@ -42,9 +42,26 @@ router.post('/signup', async (req, res) => {
       });
     }
 
+    // Validate seller phone number
+    let sellerPhone = '';
+
+    if (role === 'seller') {
+      sellerPhone = String(phone || '').trim();
+
+      const phoneRegex = /^\+?[0-9]{10,15}$/;
+
+      if (!phoneRegex.test(sellerPhone)) {
+        return res.status(400).json({
+          message: 'Please enter a valid seller phone number',
+        });
+      }
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
 
-    const existing = await User.findOne({ email: normalizedEmail });
+    const existing = await User.findOne({
+      email: normalizedEmail,
+    });
 
     if (existing) {
       return res.status(409).json({
@@ -62,9 +79,12 @@ router.post('/signup', async (req, res) => {
       email: normalizedEmail,
       password: hashedPassword,
       role,
+      phone: sellerPhone,
       emailVerified: false,
       emailVerificationToken: hashOTP(otp),
-      emailVerificationExpires: new Date(Date.now() + 5 * 60 * 1000),
+      emailVerificationExpires: new Date(
+        Date.now() + 5 * 60 * 1000
+      ),
     });
 
     try {
@@ -296,7 +316,7 @@ router.get('/me', requireAuth, async (req, res) => {
 // UPDATE PROFILE
 router.put('/profile', requireAuth, async (req, res) => {
   try {
-    const { name, address } = req.body;
+    const { name, address, phone } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -310,6 +330,20 @@ router.put('/profile', requireAuth, async (req, res) => {
       return res.status(404).json({
         message: 'User not found',
       });
+    }
+
+    // Validate phone number when a seller updates it
+    if (user.role === 'seller' && phone !== undefined) {
+      const updatedPhone = String(phone).trim();
+      const phoneRegex = /^\+?[0-9]{10,15}$/;
+
+      if (!phoneRegex.test(updatedPhone)) {
+        return res.status(400).json({
+          message: 'Please enter a valid phone number',
+        });
+      }
+
+      user.phone = updatedPhone;
     }
 
     user.name = name.trim();
@@ -328,6 +362,7 @@ router.put('/profile', requireAuth, async (req, res) => {
         email: user.email,
         role: user.role,
         address: user.address,
+        phone: user.phone,
         approved: user.approved,
       },
     });

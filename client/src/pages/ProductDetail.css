@@ -793,3 +793,34 @@
     margin-left: 54px;
   }
 }
+
+/* Contact Seller Button */
+.contact-seller-section {
+  margin-top: 18px;
+  margin-bottom: 20px;
+}
+
+.contact-seller-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 22px;
+  background-color: #16803c;
+  color: white;
+  text-decoration: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  transition: background-color 0.3s ease;
+}
+
+.contact-seller-button:hover {
+  background-color: #11632f;
+  color: white;
+}
+
+.seller-contact-unavailable {
+  color: #777;
+  font-size: 13px;
+}

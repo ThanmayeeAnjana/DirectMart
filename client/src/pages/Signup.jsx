@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../api/axios';
@@ -9,6 +10,7 @@ export default function Signup() {
     email: '',
     password: '',
     role: 'buyer',
+    phone: '',
   });
 
   const [error, setError] = useState('');
@@ -17,15 +19,28 @@ export default function Signup() {
   const navigate = useNavigate();
 
   const handleChange = (e) => {
+    const { name, value } = e.target;
+
     setForm({
       ...form,
-      [e.target.name]: e.target.value,
+      [name]: value,
     });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    // Validate seller phone number
+    if (form.role === 'seller') {
+      const phoneRegex = /^\+?[0-9]{10,15}$/;
+
+      if (!phoneRegex.test(form.phone.trim())) {
+        setError('Please enter a valid phone number (10-15 digits).');
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -112,6 +127,7 @@ export default function Signup() {
 
             <div className="signup-form-group">
               <label htmlFor="role">Account type</label>
+
               <select
                 id="role"
                 name="role"
@@ -126,6 +142,32 @@ export default function Signup() {
                 Choose how you plan to use DirectMart.
               </p>
             </div>
+
+            {/* Show phone number only for sellers */}
+            {form.role === 'seller' && (
+              <div className="signup-form-group">
+                <label htmlFor="phone">
+                  Mobile Number
+                </label>
+
+                <input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  placeholder="Enter your mobile number"
+                  value={form.phone}
+                  onChange={handleChange}
+                  pattern="\+?[0-9]{10,15}"
+                  title="Enter 10 to 15 digits, optionally starting with +"
+                  required
+                />
+
+                <p className="role-help">
+                  Customers can use this number to contact you
+                  about your products.
+                </p>
+              </div>
+            )}
 
             <button
               type="submit"

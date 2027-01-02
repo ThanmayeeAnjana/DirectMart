@@ -1,3 +1,4 @@
+
 const express = require('express');
 const multer = require('multer');
 const Product = require('../models/Product');
@@ -41,7 +42,6 @@ async function requireApprovedSeller(req, res, next) {
 }
 
 // GET /api/products?domain=farming&search=tomato&page=1
-//
 // Public route.
 // Only products belonging to approved sellers are visible.
 router.get('/', async (req, res) => {
@@ -77,6 +77,7 @@ router.get('/', async (req, res) => {
 
     const [products, count] = await Promise.all([
       Product.find(filter)
+        .populate('sellerId', 'name')
         .skip(skip)
         .limit(PAGE_SIZE)
         .sort({ createdAt: -1 }),
@@ -96,11 +97,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// IMPORTANT:
-// This route must come before /:id so "mine" isn't treated as an ID.
-//
-// Sellers can still view their own products even if their account
-// is currently pending/unapproved.
+// Sellers can view their own products.
 router.get(
   '/seller/mine',
   requireAuth,
@@ -122,14 +119,13 @@ router.get(
 );
 
 // GET /api/products/:id
-//
 // Public route.
-// A product is only accessible if its seller is approved.
+// Retrieves seller name and phone number.
 router.get('/:id', async (req, res) => {
   try {
     const product = await Product.findById(req.params.id).populate(
       'sellerId',
-      'name approved role'
+      'name approved role phone'
     );
 
     if (!product) {
@@ -138,8 +134,13 @@ router.get('/:id', async (req, res) => {
       });
     }
 
-    // Do not allow public access to products
-    // belonging to an unapproved seller.
+    if (!product.sellerId) {
+      return res.status(404).json({
+        message: 'Seller information not found',
+      });
+    }
+
+    // Only approved seller products are publicly accessible.
     if (
       product.sellerId.role === 'seller' &&
       product.sellerId.approved !== true
@@ -159,8 +160,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/products
-//
-// Only an approved seller can create a product.
+// Only approved sellers can create products.
 router.post(
   '/',
   requireAuth,
@@ -206,8 +206,7 @@ router.post(
 );
 
 // PUT /api/products/:id
-//
-// Only an approved seller who owns the product can edit it.
+// Only the product owner can edit their product.
 router.put(
   '/:id',
   requireAuth,
@@ -262,8 +261,7 @@ router.put(
 );
 
 // DELETE /api/products/:id
-//
-// Only an approved seller who owns the product can delete it.
+// Only the product owner can delete their product.
 router.delete(
   '/:id',
   requireAuth,

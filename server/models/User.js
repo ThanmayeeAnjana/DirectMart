@@ -3,7 +3,10 @@ const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true },
+    name: { 
+      type: String, 
+      required: true 
+    },
 
     email: {
       type: String,
@@ -26,6 +29,13 @@ const userSchema = new mongoose.Schema(
     address: {
       type: String,
       default: '',
+    },
+
+    // Seller contact number
+    phone: {
+      type: String,
+      default: '',
+      trim: true,
     },
 
     approved: {
