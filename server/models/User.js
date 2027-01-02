@@ -3,9 +3,9 @@ const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
   {
-    name: { 
-      type: String, 
-      required: true 
+    name: {
+      type: String,
+      required: true,
     },
 
     email: {
@@ -31,24 +31,31 @@ const userSchema = new mongoose.Schema(
       default: '',
     },
 
-    location: {
-  type: new mongoose.Schema(
-    {
-      type: {
-        type: String,
-        enum: ['Point'],
-        default: 'Point',
-      },
-      coordinates: {
-        type: [Number],
-        required: true,
-      },
+    // Seller contact number
+    phone: {
+      type: String,
+      default: '',
+      trim: true,
     },
-    { _id: false }
-  ),
-  default: undefined,
-},
 
+    // User location for nearby seller searches
+    location: {
+      type: new mongoose.Schema(
+        {
+          type: {
+            type: String,
+            enum: ['Point'],
+            default: 'Point',
+          },
+          coordinates: {
+            type: [Number],
+            required: true,
+          },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
 
     approved: {
       type: Boolean,

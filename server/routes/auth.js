@@ -32,7 +32,7 @@ function hashOTP(otp) {
 // SIGNUP - Create account and send OTP
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, password, role, location } = req.body;
+    const { name, email, password, role, phone, location } = req.body;
 
     if (!name || !email || !password || !role) {
       return res.status(400).json({
@@ -46,9 +46,24 @@ router.post('/signup', async (req, res) => {
       });
     }
 
+    // Validate seller phone number
+    let sellerPhone = '';
+
+    if (role === 'seller') {
+      sellerPhone = String(phone || '').trim();
+
+      const phoneRegex = /^\+?[0-9]{10,15}$/;
+
+      if (!phoneRegex.test(sellerPhone)) {
+        return res.status(400).json({
+          message: 'Please enter a valid seller phone number',
+        });
+      }
+    }
+
+    // Validate seller location
     let savedLocation;
 
-    // Sellers must provide a valid location within 20 km
     if (role === 'seller') {
       const coordinates = location?.coordinates;
 
@@ -116,6 +131,7 @@ router.post('/signup', async (req, res) => {
       email: normalizedEmail,
       password: hashedPassword,
       role,
+      phone: sellerPhone,
       emailVerified: false,
       emailVerificationToken: hashOTP(otp),
       emailVerificationExpires: new Date(
@@ -123,7 +139,6 @@ router.post('/signup', async (req, res) => {
       ),
     };
 
-    // Save location only when provided by a seller
     if (savedLocation) {
       userData.location = savedLocation;
     }
@@ -146,7 +161,6 @@ router.post('/signup', async (req, res) => {
       message: 'Registration successful. OTP sent to your email.',
       email: normalizedEmail,
     });
-
   } catch (err) {
     console.error('Signup error:', err);
 
@@ -204,39 +218,38 @@ router.post('/verify-otp', async (req, res) => {
         message: 'Incorrect OTP. Please try again.',
       });
     }
-user.emailVerified = true;
-user.emailVerificationToken = null;
-user.emailVerificationExpires = null;
 
-await user.save();
+    user.emailVerified = true;
+    user.emailVerificationToken = null;
+    user.emailVerificationExpires = null;
 
-// Notify admin only after a seller verifies their email
-if (user.role === 'seller' && !user.approved) {
-  try {
-    await sendSellerApprovalNotification({
-      name: user.name,
-      email: user.email,
+    await user.save();
+
+    // Notify admin about pending seller approval
+    if (user.role === 'seller' && !user.approved) {
+      try {
+        await sendSellerApprovalNotification({
+          name: user.name,
+          email: user.email,
+        });
+
+        console.log(
+          `Admin notified about pending seller: ${user.email}`
+        );
+      } catch (emailError) {
+        console.error(
+          'Admin seller notification email failed:',
+          emailError
+        );
+      }
+    }
+
+    res.json({
+      message:
+        user.role === 'seller'
+          ? 'Email verified successfully! Your account is waiting for admin approval.'
+          : 'Email verified successfully! You can now login.',
     });
-
-    console.log(
-      `Admin notified about pending seller: ${user.email}`
-    );
-  } catch (emailError) {
-    // Keep the verified seller account even if admin email fails
-    console.error(
-      'Admin seller notification email failed:',
-      emailError
-    );
-  }
-}
-
-res.json({
-  message:
-    user.role === 'seller'
-      ? 'Email verified successfully! Your account is waiting for admin approval.'
-      : 'Email verified successfully! You can now login.',
-});
-
   } catch (err) {
     console.error('OTP verification error:', err);
 
@@ -299,7 +312,6 @@ router.post('/resend-otp', async (req, res) => {
     res.json({
       message: 'A new OTP has been sent to your email.',
     });
-
   } catch (err) {
     console.error('Resend OTP error:', err);
 
@@ -348,7 +360,6 @@ router.post('/login', async (req, res) => {
         role: user.role,
       },
     });
-
   } catch (err) {
     console.error('Login error:', err);
 
@@ -370,7 +381,6 @@ router.get('/me', requireAuth, async (req, res) => {
     }
 
     res.json(user);
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to fetch user',
@@ -381,7 +391,7 @@ router.get('/me', requireAuth, async (req, res) => {
 // UPDATE PROFILE
 router.put('/profile', requireAuth, async (req, res) => {
   try {
-    const { name, address } = req.body;
+    const { name, address, phone } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -395,6 +405,20 @@ router.put('/profile', requireAuth, async (req, res) => {
       return res.status(404).json({
         message: 'User not found',
       });
+    }
+
+    // Validate seller phone number
+    if (user.role === 'seller' && phone !== undefined) {
+      const updatedPhone = String(phone).trim();
+      const phoneRegex = /^\+?[0-9]{10,15}$/;
+
+      if (!phoneRegex.test(updatedPhone)) {
+        return res.status(400).json({
+          message: 'Please enter a valid phone number',
+        });
+      }
+
+      user.phone = updatedPhone;
     }
 
     user.name = name.trim();
@@ -413,10 +437,10 @@ router.put('/profile', requireAuth, async (req, res) => {
         email: user.email,
         role: user.role,
         address: user.address,
+        phone: user.phone,
         approved: user.approved,
       },
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to update profile',
@@ -467,7 +491,6 @@ router.put('/change-password', requireAuth, async (req, res) => {
     res.json({
       message: 'Password changed successfully',
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to change password',
@@ -521,7 +544,6 @@ router.post('/forgot-password', async (req, res) => {
         'If an account exists with this email, a password reset link has been generated.',
       resetLink,
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to process password reset request',
@@ -571,7 +593,6 @@ router.post('/reset-password', async (req, res) => {
     res.json({
       message: 'Password reset successfully',
     });
-
   } catch (err) {
     res.status(500).json({
       message: 'Failed to reset password',
